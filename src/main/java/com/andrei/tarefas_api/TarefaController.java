@@ -1,16 +1,20 @@
 package com.andrei.tarefas_api;
 
+import com.andrei.tarefas_api.dto.PaginaResponse;
 import com.andrei.tarefas_api.dto.TarefaRequest;
 import com.andrei.tarefas_api.dto.TarefaResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import io.swagger.v3.oas.annotations.Parameter;
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import java.net.URI;
-import java.util.List;
 
 @RestController
 @RequestMapping("/tarefas")
@@ -24,9 +28,13 @@ public class TarefaController {
     }
 
     @GetMapping
-    @Operation(summary = "Lista todas as tarefas")
-    public List<TarefaResponse> listar() {
-        return service.listar();
+    @Operation(summary = "Lista tarefas com paginação e filtros opcionais",
+            description = "Ex.: /tarefas?responsavel=andrei&concluida=false&page=0&size=20&sort=dataEntrega,asc")
+    public PaginaResponse<TarefaResponse> listar(
+            @Parameter(description = "Parte do nome do responsável") @RequestParam(required = false) String responsavel,
+            @Parameter(description = "true = só concluídas, false = só abertas") @RequestParam(required = false) Boolean concluida,
+            @Parameter(hidden = true) @PageableDefault(size = 20, sort = "dataEntrega", direction = Sort.Direction.ASC) Pageable pageable) {
+        return service.listar(responsavel, concluida, pageable);
     }
 
     @GetMapping("/{id}")
@@ -48,6 +56,12 @@ public class TarefaController {
     @Operation(summary = "Atualiza uma tarefa existente")
     public TarefaResponse atualizar(@PathVariable Long id, @Valid @RequestBody TarefaRequest req) {
         return service.atualizar(id, req);
+    }
+
+    @PatchMapping("/{id}/concluir")
+    @Operation(summary = "Marca uma tarefa como concluída")
+    public TarefaResponse concluir(@PathVariable Long id) {
+        return service.concluir(id);
     }
 
     @DeleteMapping("/{id}")
