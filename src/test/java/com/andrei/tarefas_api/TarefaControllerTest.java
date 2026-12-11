@@ -1,16 +1,18 @@
 package com.andrei.tarefas_api;
 
+import com.andrei.tarefas_api.dto.PaginaResponse;
 import com.andrei.tarefas_api.dto.TarefaResponse;
 import com.andrei.tarefas_api.exception.TarefaNotFoundException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
-import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -29,18 +31,19 @@ class TarefaControllerTest {
     @Autowired
     ObjectMapper json;
 
-    @MockBean
+    @MockitoBean
     TarefaService service;
 
     @Test
     void lista_devolve_200_com_as_tarefas() throws Exception {
-        when(service.listar()).thenReturn(List.of(
-                new TarefaResponse(1L, "Relatório", LocalDate.now().plusDays(3), "Andrei")));
+        when(service.listar(eq("andrei"), eq(false), any())).thenReturn(new PaginaResponse<>(
+                List.of(resposta(1L, "Relatório", false)), 0, 20, 1, 1));
 
-        mvc.perform(get("/tarefas"))
+        mvc.perform(get("/tarefas").param("responsavel", "andrei").param("concluida", "false"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(1))
-                .andExpect(jsonPath("$[0].nome").value("Relatório"));
+                .andExpect(jsonPath("$.conteudo[0].id").value(1))
+                .andExpect(jsonPath("$.conteudo[0].nome").value("Relatório"))
+                .andExpect(jsonPath("$.totalItens").value(1));
     }
 
     @Test
@@ -57,7 +60,7 @@ class TarefaControllerTest {
         var body = Map.of("nome", "Deploy", "dataEntrega", LocalDate.now().plusDays(1).toString(),
                 "responsavel", "Andrei");
         when(service.criar(any())).thenReturn(
-                new TarefaResponse(10L, "Deploy", LocalDate.now().plusDays(1), "Andrei"));
+                resposta(10L, "Deploy", false));
 
         mvc.perform(post("/tarefas").contentType(MediaType.APPLICATION_JSON)
                         .content(json.writeValueAsString(body)))
@@ -76,6 +79,32 @@ class TarefaControllerTest {
                 .andExpect(jsonPath("$.errors.nome").exists());
 
         verify(service, never()).criar(any());
+    }
+
+    @Test
+    void concluir_devolve_200_com_a_tarefa_concluida() throws Exception {
+        when(service.concluir(5L)).thenReturn(resposta(5L, "Deploy", true));
+
+        mvc.perform(patch("/tarefas/5/concluir"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.concluida").value(true));
+    }
+
+    @Test
+    void alterar_tarefa_concluida_devolve_409() throws Exception {
+        var body = Map.of("nome", "Novo", "dataEntrega", LocalDate.now().plusDays(1).toString(),
+                "responsavel", "Andrei");
+        when(service.atualizar(eq(5L), any()))
+                .thenThrow(new IllegalStateException("Tarefa 5 já foi concluída e não pode ser alterada"));
+
+        mvc.perform(put("/tarefas/5").contentType(MediaType.APPLICATION_JSON)
+                        .content(json.writeValueAsString(body)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Tarefa 5 já foi concluída e não pode ser alterada"));
+    }
+
+    private static TarefaResponse resposta(Long id, String nome, boolean concluida) {
+        return new TarefaResponse(id, nome, LocalDate.now().plusDays(1), "Andrei", concluida, LocalDateTime.now());
     }
 
     @Test
